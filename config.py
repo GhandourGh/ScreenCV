@@ -39,7 +39,11 @@ TILE_ASPECT_TARGET = 1.3
 TILE_OVERLAP = 0.65
 
 # ── Card assets ──────────────────────────────────────────────────
-CARDS_DIR = "/Users/macos/Desktop/CardCV/assets/cards copy"
+# Path to the folder containing the 52-card deck artwork.
+# Uses a local project-relative `assets/cards` folder so the code
+# does not depend on any user-specific absolute paths.
+import os as _os
+CARDS_DIR = _os.path.join(_os.path.dirname(__file__), "assets")
 CARD_VALUES = {
     "A": 1, "2": 2, "3": 3, "4": 4, "5": 5,
     "6": 6, "7": 7, "8": 8, "9": 9, "10": 10,

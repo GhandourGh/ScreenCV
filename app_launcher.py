@@ -1,20 +1,34 @@
+"""
+Entry point for the Vision Engine demo application.
+
+This module owns the small control window that the user interacts with
+(`Start`, `Redraw Hand`, `Redraw OCR`, `Show Confidence`, `Quit`) and
+connects those actions to the overlay + vision pipeline.
+"""
+
 import logging
-logging.getLogger().setLevel(logging.CRITICAL)
-
 import sys
+
 import cv2
-from PyQt6.QtWidgets import (
-    QApplication, QWidget, QPushButton, QVBoxLayout, QHBoxLayout, QLabel,
-)
 from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (
+    QApplication,
+    QLabel,
+    QPushButton,
+    QHBoxLayout,
+    QVBoxLayout,
+    QWidget,
+)
 
+from overlay_window import ScreenOverlay, select_hand_region
 from vision_engine import VisionEngine
-from overlay import select_hand_region, ScreenOverlay
 
+# Only show warnings by default – YOLO / Qt can be noisy at INFO/DEBUG.
 logging.getLogger().setLevel(logging.WARNING)
 
 
 class LauncherWindow(QWidget):
+    """Small always‑on‑top window used to control the overlay."""
     def __init__(self, vision):
         super().__init__()
         self.vision = vision
@@ -22,7 +36,9 @@ class LauncherWindow(QWidget):
 
         self.setWindowTitle("Vision Engine")
         self.setFixedSize(280, 240)
-        self.setWindowFlags(Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Window)
+        self.setWindowFlags(
+            Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Window
+        )
 
         layout = QVBoxLayout(self)
 
@@ -64,6 +80,7 @@ class LauncherWindow(QWidget):
         layout.addWidget(self.quit_btn)
 
     def _on_start(self):
+        """Start (or restart) the overlay after the user redraws the hand ROI."""
         if self.overlay is not None:
             self.overlay.stop()
             self.overlay = None
@@ -86,6 +103,7 @@ class LauncherWindow(QWidget):
         self.show()
 
     def _on_redraw_hand(self):
+        """Allow the user to redraw the hand ROI while the overlay is running."""
         if self.overlay is None:
             return
         self._set_buttons_enabled(False)
@@ -98,6 +116,7 @@ class LauncherWindow(QWidget):
         self.show()
 
     def _on_redraw_ocr(self):
+        """Allow the user to (re)select the optional OCR region."""
         if self.overlay is None:
             return
         self._set_buttons_enabled(False)
@@ -110,6 +129,7 @@ class LauncherWindow(QWidget):
         self.show()
 
     def _on_toggle_debug(self):
+        """Toggle drawing of confidence boxes / labels on the overlay."""
         if self.overlay is None:
             return
         on = self.debug_btn.isChecked()
@@ -117,6 +137,7 @@ class LauncherWindow(QWidget):
         self.debug_btn.setText("Hide Confidence" if on else "Show Confidence")
 
     def _on_quit(self):
+        """Shut down the overlay and exit the application."""
         if self.overlay is not None:
             self.overlay.stop()
         QApplication.quit()
@@ -130,6 +151,7 @@ class LauncherWindow(QWidget):
 
 
 def main():
+    """Create the vision engine + launcher window and start the Qt event loop."""
     app = QApplication(sys.argv)
     vision = VisionEngine()
     launcher = LauncherWindow(vision)

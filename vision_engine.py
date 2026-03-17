@@ -1,37 +1,61 @@
+"""
+Core computer‑vision engine: screen capture + YOLO inference.
+
+`VisionEngine` owns the model, macOS screen capture, preprocessing,
+and the logic required to tile very wide crops and merge detections.
+"""
+
 import cv2
 import numpy as np
 import torch
 from torchvision.ops import batched_nms
 from ultralytics import YOLO
 import Quartz
+
 import config
 
 
 class VisionEngine:
-    def __init__(self):
+    """Encapsulates card detection from the macOS screen."""
+
+    def __init__(self) -> None:
+        # Load YOLO weights and keep a reference to the class names.
         self.card_model = YOLO(config.CARD_MODEL_PATH)
         self._exclude_window_id = 0
 
-        print(f"[VisionEngine] Loaded {config.CARD_MODEL_PATH} "
-              f"({len(self.card_model.names)} classes)")
+        print(
+            f"[VisionEngine] Loaded {config.CARD_MODEL_PATH} "
+            f"({len(self.card_model.names)} classes)"
+        )
 
-        dummy = np.zeros((config.INFERENCE_SIZE, config.INFERENCE_SIZE, 3), dtype=np.uint8)
+        # Run one dummy forward pass to warm up model / runtime.
+        dummy = np.zeros(
+            (config.INFERENCE_SIZE, config.INFERENCE_SIZE, 3), dtype=np.uint8
+        )
         self.card_model(dummy, verbose=False)
 
+        # Optional preprocessing operators controlled via config flags.
         self._clahe = (
             cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-            if config.PREPROCESS_CLAHE else None
+            if config.PREPROCESS_CLAHE
+            else None
         )
-        self._sharpen_kernel = np.array(
-            [[0, -0.5, 0], [-0.5, 3, -0.5], [0, -0.5, 0]], dtype=np.float32
-        ) if config.PREPROCESS_SHARPEN else None
+        self._sharpen_kernel = (
+            np.array(
+                [[0, -0.5, 0], [-0.5, 3, -0.5], [0, -0.5, 0]],
+                dtype=np.float32,
+            )
+            if config.PREPROCESS_SHARPEN
+            else None
+        )
 
-    def set_exclude_window(self, window_id):
+    def set_exclude_window(self, window_id: int) -> None:
+        """Exclude the overlay window from capture so we only see the game."""
         self._exclude_window_id = window_id
 
     # ── Screen capture ───────────────────────────────────────────
 
-    def capture_screen(self):
+    def capture_screen(self) -> np.ndarray:
         cg_image = Quartz.CGWindowListCreateImage(
             Quartz.CGRectNull,
             Quartz.kCGWindowListOptionOnScreenBelowWindow,
@@ -58,7 +82,7 @@ class VisionEngine:
 
     # ── Preprocessing ────────────────────────────────────────────
 
-    def preprocess(self, frame):
+    def preprocess(self, frame: np.ndarray) -> np.ndarray:
         out = frame
         if self._clahe is not None:
             lab = cv2.cvtColor(out, cv2.COLOR_BGR2LAB)
@@ -71,7 +95,7 @@ class VisionEngine:
 
     # ── Detection ────────────────────────────────────────────────
 
-    def detect_cards(self, frame):
+    def detect_cards(self, frame: np.ndarray):
         processed = self.preprocess(frame)
         h, w = processed.shape[:2]
 
@@ -98,7 +122,7 @@ class VisionEngine:
             return _MergedBoxes(xyxy, boxes.conf.squeeze(1), boxes.cls.squeeze(1))
         return boxes
 
-    def _run_yolo(self, frame):
+    def _run_yolo(self, frame: np.ndarray):
         results = self.card_model(
             frame,
             conf=config.CONFIDENCE_THRESHOLD,
@@ -113,7 +137,7 @@ class VisionEngine:
             )
         return _MergedBoxes(boxes.xyxy.cpu(), boxes.conf.cpu(), boxes.cls.cpu())
 
-    def _detect_tiled(self, frame):
+    def _detect_tiled(self, frame: np.ndarray):
         h, w = frame.shape[:2]
         tile_w = min(int(h * config.TILE_ASPECT_TARGET), w)
         stride = max(1, int(tile_w * (1.0 - config.TILE_OVERLAP)))

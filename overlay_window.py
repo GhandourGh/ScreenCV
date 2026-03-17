@@ -1,3 +1,12 @@
+"""
+Full‑screen transparent overlay window and region‑selection utilities.
+
+This module:
+* Lets the user draw the hand / OCR regions on the screen with OpenCV.
+* Spawns background threads to run card detection + OCR.
+* Draws the HUD card strip, debug boxes, and optional "YOUR TURN!" banner.
+"""
+
 import ctypes
 import threading
 from collections import Counter, deque
@@ -6,35 +15,35 @@ import cv2
 import numpy as np
 import objc
 import Quartz
-from PyQt6.QtWidgets import QWidget, QApplication
-from PyQt6.QtCore import Qt, QTimer, QRectF
-from PyQt6.QtGui import QPainter, QPen, QColor, QFont, QFontMetrics
+from PyQt6.QtCore import QRectF, QTimer, Qt
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
+from PyQt6.QtWidgets import QApplication, QWidget
 
-from hand_display import HandDisplay
-from card_renderer import CARD_H
+from card_assets import CARD_H
 from config import (
+    CONSENSUS_MIN_CONF,
+    CONSENSUS_MIN_HITS,
+    CONSENSUS_WINDOW,
+    MAX_BOX_HEIGHT_FRAC,
+    MAX_BOX_WIDTH_FRAC,
+    MIN_BOX_HEIGHT_FRAC,
+    MIN_BOX_WIDTH_FRAC,
     OCR_INTERVAL_FRAMES,
-    SHOW_TURN_BANNER_ALWAYS,
-    ROI_PAD_FRACTION,
     OVERLAY_REFRESH_MS,
+    ROI_PAD_FRACTION,
+    SHOW_TURN_BANNER_ALWAYS,
     SMART_HAND_CROP,
     SMART_HAND_MIN_AREA_FRAC,
-    SMART_HAND_V_MIN,
-    SMART_HAND_S_MAX,
     SMART_HAND_PAD,
-    MIN_BOX_WIDTH_FRAC,
-    MIN_BOX_HEIGHT_FRAC,
-    MAX_BOX_WIDTH_FRAC,
-    MAX_BOX_HEIGHT_FRAC,
-    CONSENSUS_WINDOW,
-    CONSENSUS_MIN_HITS,
-    CONSENSUS_MIN_CONF,
+    SMART_HAND_S_MAX,
+    SMART_HAND_V_MIN,
 )
-from turn_detector import is_my_turn
+from hand_hud import HandDisplay
+from turn_ocr import is_my_turn
 
 # ── Region selection (cv2, runs before overlay exists) ───────────
 
-def _select_region(vision_engine, title, optional=False):
+def _select_region(vision_engine, title: str, optional: bool = False):
     while True:
         if optional:
             print(f"[SELECT] Draw a rectangle for '{title}', then press ENTER or SPACE (or press c to skip).")
@@ -130,7 +139,7 @@ class ScreenOverlay(QWidget):
 
     # ── macOS window config ──────────────────────────────────────
 
-    def _setup_window_exclusion(self):
+    def _setup_window_exclusion(self) -> None:
         try:
             ns_view = objc.objc_object(c_void_p=ctypes.c_void_p(int(self.winId())))
             ns_window = ns_view.window()
@@ -146,12 +155,12 @@ class ScreenOverlay(QWidget):
 
     # ── Public controls ──────────────────────────────────────────
 
-    def stop(self):
+    def stop(self) -> None:
         self._stopped = True
         self._timer.stop()
         self.hide()
 
-    def redraw_hand(self):
+    def redraw_hand(self) -> None:
         self._timer.stop()
         self.hide()
         self.hand_region = select_hand_region(self.vision)
@@ -162,7 +171,7 @@ class ScreenOverlay(QWidget):
         self.show()
         self._timer.start(OVERLAY_REFRESH_MS)
 
-    def redraw_ocr(self):
+    def redraw_ocr(self) -> None:
         self._timer.stop()
         self.hide()
         self.ocr_region = select_ocr_region(self.vision)
